@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Super Portero Interactivo - Versión Final</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #050505; font-family: 'Arial Black', sans-serif; }
+        canvas { display: block; }
+        #ui {
+            position: absolute; top: 20px; width: 100%;
+            display: flex; justify-content: space-around;
+            color: white; font-size: 50px; text-shadow: 4px 4px 0px #000;
+            pointer-events: none; z-index: 5;
+        }
+        #overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; color: white; z-index: 10;
+        }
+        button {
+            padding: 25px 60px; font-size: 35px; cursor: pointer;
+            background: #00ffcc; border: none; border-radius: 50px;
+            box-shadow: 0 10px 0 #00886a; font-weight: bold;
+        }
+        .final-score { font-size: 45px; color: #ffcc00; margin: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div>⏱️ <span id="timer">60</span>s</div>
+        <div>🏆 <span id="score">0</span></div>
+    </div>
+
+    <div id="overlay">
+        <h1 id="msg" style="font-size: 70px;">¡SUPER PORTERO!</h1>
+        <div id="result" class="final-score"></div>
+        <button onclick="startGame()">EMPEZAR</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const timerEl = document.getElementById('timer');
+    const overlay = document.getElementById('overlay');
+    const msg = document.getElementById('msg');
+    const resultEl = document.getElementById('result');
+
+    let score = 0, timeLeft = 60, gameActive = false, particles = [];
+    let gameInterval;
+
+    // Configuración Diana Móvil (Velocidad reducida para niños)
+    let target = { x: 400, y: 300, r: 40, vx: 3.5, vy: 3 };
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function startGame() {
+        score = 0; timeLeft = 60; gameActive = true;
+        overlay.style.display = 'none';
+        scoreEl.innerText = score;
+        if(gameInterval) clearInterval(gameInterval);
+        gameInterval = setInterval(() => {
+            timeLeft--;
+            timerEl.innerText = timeLeft;
+            if (timeLeft <= 0) { clearInterval(gameInterval); endGame(); }
+        }, 1000);
+    }
+
+    function endGame() {
+        gameActive = false;
+        overlay.style.display = 'flex';
+        msg.innerText = "¡TIEMPO!";
+        resultEl.innerText = "PUNTOS: " + score;
+    }
+
+    function draw() {
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0,0,w,h);
+
+        // Fondo Campo
+        ctx.fillStyle = '#1a3317';
+        ctx.fillRect(0, 0, w, h);
+
+        const pW = w * 0.75, pH = h * 0.65;
+        const pX = (w - pW) / 2, pY = h * 0.7 - pH + 50;
+        const cornerSize = 100; // Tamaño cuadrado de las escuadras
+        const frameWidth = 80; // Ancho de la zona de larguero/postes
+
+        // 1. Zonas Visuales (Escuadras)
+        ctx.fillStyle = "rgba(255, 215, 0, 0.4)"; 
+        ctx.fillRect(pX, pY, cornerSize, cornerSize); // Izq
+        ctx.fillRect(pX + pW - cornerSize, pY, cornerSize, cornerSize); // Der
+
+        // 2. Larguero y Postes (Ahora valen lo mismo: 30 pts)
+        ctx.fillStyle = "rgba(0, 255, 255, 0.15)";
+        ctx.fillRect(pX + cornerSize, pY, pW - (cornerSize * 2), frameWidth); // Larguero
+        ctx.fillRect(pX, pY + cornerSize, frameWidth, pH - cornerSize); // Poste izq
+        ctx.fillRect(pX + pW - frameWidth, pY + cornerSize, frameWidth, pH - cornerSize); // Poste der
+
+        // 3. Marco y Red
+        ctx.strokeStyle = "rgba(255,255,255,0.2)";
+        ctx.strokeRect(pX, pY, pW, pH);
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 20;
+        ctx.strokeRect(pX, pY, pW, pH);
+
+        // 4. Diana Móvil
+        if(gameActive) {
+            target.x += target.vx;
+            target.y += target.vy;
+
+            if(target.x < pX + target.r + 15 || target.x > pX + pW - target.r - 15) target.vx *= -1;
+            if(target.y < pY + target.r + 15 || target.y > pY + pH - target.r - 15) target.vy *= -1;
+
+            ctx.shadowBlur = 20; ctx.shadowColor = "#ff0066";
+            ctx.fillStyle = "#ff0066";
+            ctx.beginPath(); ctx.arc(target.x, target.y, target.r, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "white"; ctx.font = "bold 25px Arial"; ctx.textAlign = "center";
+            ctx.fillText("60", target.x, target.y + 10);
+        }
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+        if (!gameActive) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+
+        const pW = canvas.width * 0.75, pH = canvas.height * 0.65;
+        const pX = (canvas.width - pW) / 2, pY = canvas.height * 0.7 - pH + 50;
+        const cornerSize = 100;
+        const frameWidth = 80;
+
+        let pts = 0, col = "white";
+
+        // Detección Diana
+        if (Math.hypot(x - target.x, y - target.y) < target.r + 15) {
+            pts = 60; col = "#ff0066";
+        } 
+        // Detección dentro de portería
+        else if (x > pX && x < pX + pW && y > pY && y < pY + pH) {
+            
+            // 1. Escuadras Cuadradas (50 pts)
+            if (y < pY + cornerSize && (x < pX + cornerSize || x > pX + pW - cornerSize)) {
+                pts = 50; col = "#ffd700";
+            }
+            // 2. Larguero y Postes (30 pts)
+            else if (y < pY + frameWidth || x < pX + frameWidth || x > pX + pW - frameWidth) {
+                pts = 30; col = "#00ffff";
+            }
+            // 3. Centro (10 pts)
+            else {
+                pts = 10; col = "white";
+            }
+        }
+
+        if (pts > 0) {
+            score += pts; scoreEl.innerText = score;
+            createParticles(x, y, col);
+        }
+    });
+
+    function createParticles(x, y, color) {
+        for (let i = 0; i < 15; i++) {
+            particles.push({ x, y, vx: (Math.random()-0.5)*15, vy: (Math.random()-0.5)*15, life: 1.0, color });
+        }
+    }
+
+    function update() {
+        draw();
+        particles.forEach((p, i) => {
+            p.x += p.vx; p.y += p.vy; p.life -= 0.03;
+            ctx.fillStyle = p.color; ctx.globalAlpha = p.life;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, Math.PI*2); ctx.fill();
+            if (p.life <= 0) particles.splice(i, 1);
+        });
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(update);
+    }
+    update();
+</script>
+</body>
+</html>
